@@ -1,0 +1,10 @@
+# Python 虛擬環境
+.venv/
+__pycache__/
+*.pyc
+
+# 資料（VerSe 下載壓縮檔、解壓縮後的真實資料、合成測試資料）——體積大，不進版控
+data/
+
+# 執行輸出（圖表、CSV、JSON、NIfTI 預測遮罩）——可由程式重跑產生，不進版控
+outputs/
