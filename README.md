@@ -2,6 +2,8 @@
 
 VerSe 脊椎 CT 的椎體分割與幾何螺釘規劃練習流程。僅供練習，不得用於臨床。
 
+GitHub（private）：https://github.com/a0988148626-hash/ryanpan1968
+
 ## 安裝
 
 ```bash
