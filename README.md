@@ -187,7 +187,12 @@ Bland–Altman 繪圖函式（不重寫一份），輸出：
 
 ## 圖表說明報告（PDF）
 
-`outputs/圖表說明報告.pdf` 是針對上方 v1～v4 版本演進與各項圖表整理的說明文件，方便面試或交接時快速瀏覽。**這份 PDF 的產生腳本目前只放在本機暫存資料夾、沒有進到這個 repo**，所以單純 clone 這個 repo 無法重新產生它；如果需要重新產生或更新內容，請告知，再把腳本補進 `tools/` 並記錄用法。
+```bash
+python plot_report.py --csv outputs/real_batch_v4/batch_results.csv --out outputs/real_batch_v4/figures
+python tools/make_report_pdf.py --fig-dir outputs/real_batch_v4/figures --out outputs/圖表說明報告.pdf
+```
+
+`tools/make_report_pdf.py` 把上方 v1～v4 版本演進總表，加上 `plot_report.py` 產生的 8 張圖表逐張說明（在量什麼、怎麼讀、這次結果的解讀），整理成一份 PDF，方便面試或交接時快速瀏覽，不用逐張圖自己讀程式碼。中文字型用 reportlab 內建 CID 字型，需要 `reportlab`（已在 `requirements.txt`）。報告內的版本演進敘事與數字是針對 v4 現況寫死的說明文字，不會隨 `--fig-dir` 指到的資料自動改變內容，之後若再出新版本需要同步更新腳本內文字。
 
 ## 失敗案例分析
 
