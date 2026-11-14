@@ -89,6 +89,92 @@ python plot_report.py --csv outputs/batch/batch_results.csv --out outputs/batch/
 - `bland_altman_volume_mm3.png`：GT／Pred 椎體體積一致性
 - `bland_altman_entry_x_mm.png`、`..._y_mm.png`、`..._z_mm.png`：GT／Pred 進針點座標（x／y／z）一致性，標出 bias 與 ±1.96 SD 一致性界限
 
+## 相鄰椎體相對位移（脊椎滑脫 Meyerding 分級練習）
+
+延伸現有的椎體分割與進針點估計，練習量測「上位椎體相對下位椎體在前後方向的滑移量」，
+也就是脊椎滑脫（spondylolisthesis）判讀常用的 Meyerding 分級法的幾何版本。**這只是練習，
+不是臨床工具**，量測邏輯與可信度評估如下。
+
+### 設計邏輯
+
+`src/adjacent_displacement.py` 的計算方式：
+
+1. **椎體後緣位置**：直接重用 `src/plan.py` 的 `posterior_surface_point`（`plan_screw` 進針點
+   用的同一套邏輯：中段高度附近、Y 最小＝最後方的表面點），取該椎體後緣在世界座標 Y 軸
+   （人體前後軸）的位置，不另外重新實作一套判斷。
+2. **AP 徑（前後徑）**：用下位椎體遮罩在 Y 軸方向的最大範圍（世界座標 max − min）粗略估計，
+   不是臨床定義的「上終板前後徑」，只是幾何近似。
+3. **位移量與滑脫百分比**：`displacement_mm = 上位椎體後緣Y − 下位椎體後緣Y`（世界座標 Y 軸
+   正方向＝前方，所以正值＝上位椎體相對前滑／anterolisthesis，負值＝相對後滑／
+   retrolisthesis）；`slip_percent = |displacement_mm| / AP徑 × 100`，依 Meyerding 規則分
+   Grade I（0–25%）／II（25–50%）／III（50–75%）／IV（75–100%）／spondyloptosis（>100%）。
+4. 這個函式本身不關心遮罩來源，GT 遮罩與預測遮罩（`segment_bone_component` 的輸出）都能直接
+   餵進去算一次，才能比較兩者一致性（風格對應 `src/pipeline.py` 的 `run_case`）。
+
+`batch_run_slip.py` 對 `--data-dir` 底下每個案例，把 VerSe 標籤編號相鄰（label 與 label+1
+同時存在）的椎體視為相鄰配對（例如 label 20＆21、21＆22……），不需要額外的解剖知識庫，GT／
+Pred 各算一次滑脫百分比，輸出逐配對 CSV 到 `outputs/batch_slip/slip_results.csv`：
+
+```bash
+python batch_run_slip.py --data-dir data/verse --out outputs/batch_slip
+python plot_slip_report.py --csv outputs/batch_slip/slip_results.csv --out outputs/batch_slip/figures
+```
+
+`plot_slip_report.py` 直接 import `plot_report.py` 既有的中文字型設定、CSV 讀取與
+Bland–Altman 繪圖函式（不重寫一份），輸出：
+
+- `bland_altman_slip_percent.png`：GT／Pred 滑脫百分比一致性
+- `grade_agreement.png`、`grade_agreement.json`：GT／Pred 的 Meyerding 分級差幾級（0／1／2 以上）
+
+### 真實資料驗證結果
+
+在同一組 VerSe'19 validation 真實資料上執行（34 個案例，跟主批次 `batch_run.py` 的
+`n_cases` 一致——另外 3 個 `rawdata` 底下的 `split-*` 命名案例沒有對應標註，被跳過，
+是既有 `find_cases` 的既定行為，不是這個模組新增的問題），共得到 **321 組相鄰椎體配對**：
+
+| 指標 | 結果 |
+|---|---|
+| GT 分級分布 | Grade I：306 筆（95.3%）／Grade II：15 筆（4.7%）／III、IV、spondyloptosis：0 筆 |
+| Pred 分級分布 | Grade I：308 筆／Grade II：13 筆 |
+| 分級吻合度 | 一致 303/321（94.4%）／差 1 級 18/321（5.6%）／差 2 級以上 0/321 |
+| 滑脫百分比 Pred − GT | bias +2.87 個百分點，std 7.78 |
+| 滑脫百分比絕對誤差 | 平均 6.17、中位數 4.65、最大 38.06 個百分點 |
+| 位移量（mm）Pred − GT | bias −1.13mm，std 6.48mm，絕對誤差平均 4.69mm、p95 14.0mm、最大 25.97mm |
+| AP 徑（mm）GT／Pred 平均 | 75.0mm／58.5mm |
+
+### 這個指標有多可信：誠實評估
+
+**不要只看 94.4% 分級吻合度就以為這個量測可靠，以下是它站不住腳的地方：**
+
+1. **完全依賴現有分割的準確度，而現有分割 dice 只有 ~0.55。** 這組真實資料上位移量的誤差
+   上界（p95）約 14mm、最差到 26mm；換算成滑脫百分比，誤差最差到 38 個百分點——這已經
+   超過 Meyerding 一整個分級的寬度（25 個百分點）。18 筆（5.6%）配對因此被分到錯一級的
+   Grade，背後都是同一個原因：至少一側椎體的分割不夠準。
+2. **AP 徑本身被系統性低估。** 橢球分割範圍比真實椎體小，GT 平均 AP 徑 75.0mm，Pred 平均只有
+   58.5mm（低估約 22%）。因為 Meyerding 百分比的分母用的是這個被低估的 AP 徑，分子（位移量）
+   誤差不需要很大，百分比就會被放大、系統性偏高——這正是 Pred 滑脫百分比 bias 為 +2.87
+   個百分點（而不是 0）的主因，不是「位移量測得特別準」。
+3. **位移量本身的 bias 比單一椎體進針點的 Y 方向 bias 小，是運氣好，不是方法本身更準。**
+   單一椎體進針點的 Y 座標本身有約 +7.4mm 的系統性偏差（見上方「分割演算法與真實資料
+   驗證」的 Bland–Altman 結果）。但這裡算的是**兩個相鄰椎體**的差值，只要兩側的系統性偏差
+   方向、大小相近，相減後大部分會抵消，只留下隨機誤差——這組資料量到的位移量 bias
+   （−1.13mm）確實比單側 Y bias（+7.4mm）小很多，但這是「系統性誤差剛好在相鄰椎體間
+   高度相關」這個假設成立才有的結果，沒有驗證這個假設在所有案例、所有椎體區域都成立。
+4. **這組真實資料裡沒有真正的脊椎滑脫案例。** GT 分級全部落在 Grade I／II，沒有 III、IV
+   或 spondyloptosis，滑脫百分比最大值只有 44.26%——VerSe'19 validation 是一般 CT 資料集，
+   不是脊椎滑脫病例的資料集。94.4% 的分級吻合度，衡量的是「在幾乎沒有真實滑脫的脊椎上，
+   這個幾何量測有多穩定」，完全沒有驗證在真正中重度滑脫（Grade III 以上）的脊椎上，這個
+   量測是否還站得住腳——分母（AP 徑）被低估的問題在真實滑脫越明顯時影響可能越大，也可能
+   越小，這組資料無法回答。
+5. **AP 徑、Meyerding 分級本身就是幾何近似，不是臨床定義。** 真正的 Meyerding 分級用的是
+   「下位椎體上終板」的前後徑，這裡用整個椎體遮罩在 Y 軸的範圍粗略代替；後緣位置沿用
+   `plan.py` 既有的「中段高度 slab、Y 最小」假設，也只是粗略對應，不是真正的終板平面。
+
+**結論**：94.4% 的分級吻合度在這組練習資料上是真的，但它反映的是「輕度、接近隨機誤差的滑脫
+量測在幾乎沒有真實滑脫的真實 CT 上有多穩定」，不能延伸解讀成這個管線能用於真實脊椎滑脫判讀
+——分割 dice 只有 0.55、AP 徑系統性低估 22%、完全沒有中重度滑脫案例驗證過，三個理由都足以
+讓這個指標停在「練習」層級。
+
 ## 失敗案例分析
 
 `batch_run.py` 遇到單一案例／標籤失敗時不會中斷整批，而是記錄到 `outputs/batch/batch_errors.json`。用以下指令分析失敗原因：
@@ -112,3 +198,6 @@ python tools/analyze_errors.py --errors outputs/batch/batch_errors.json --result
 - HU 閾值＋後側拉長橢球的分割為簡化版（真實資料 dice 約 0.55，見上方「分割演算法與真實資料驗證」）
 - 螺釘規劃為幾何近似；方向估計已改成選「跟 Z 軸最平行的主軸」，真實資料上方向角度誤差平均約 19.5°（最大 60.2°），仍是粗略估計，不是臨床等級的精確規劃
 - VerSe 檔名與標籤需以實際下載版本確認（已用 VerSe'19 validation 的 BIDS 版面驗證過）
+- 相鄰椎體相對位移（脊椎滑脫 Meyerding 分級，見上方對應章節）完全建立在前述分割之上，
+  誤差會直接疊加：真實資料上位移量誤差 p95 約 14mm、最差到 26mm，AP 徑（分母）被系統性
+  低估約 22%；驗證樣本中沒有真正的中重度脊椎滑脫案例，僅供練習，不是臨床判讀工具

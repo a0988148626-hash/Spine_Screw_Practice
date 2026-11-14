@@ -7,11 +7,28 @@ def voxels_to_mm(indices, affine):
     return indices @ affine[:3, :3].T + affine[:3, 3]
 
 
+def posterior_surface_point(mask, affine, slab_mm=5.0):
+    """中段高度附近、最靠後方（-Y = Posterior）的表面點（世界座標 mm）。
+
+    供 plan_screw 當進針點使用；src/adjacent_displacement.py 量測椎體後緣在 Y 軸的
+    位置時，也直接重用這個函式（同一套「Y 最小＝最後方」假設），避免整段複製貼上。
+    """
+    pts = voxels_to_mm(np.argwhere(mask), affine)
+    centroid_z = pts[:, 2].mean()
+
+    surface = mask & ~ndimage.binary_erosion(mask)
+    surf_mm = voxels_to_mm(np.argwhere(surface), affine)
+
+    in_slab = np.abs(surf_mm[:, 2] - centroid_z) < slab_mm
+    candidates = surf_mm[in_slab] if in_slab.any() else surf_mm
+    return candidates[np.argmin(candidates[:, 1])]  # 最後方 = y 最小
+
+
 def plan_screw(mask, affine, slab_mm=5.0):
     """
     幾何版螺釘規劃（教學用近似）：
     - 方向：遮罩 PCA 的三個主軸中，取與 Z 軸（Superior）最接近平行的那一軸，並統一指向上方
-    - 進針點：中段高度附近、最靠後方（-Y = Posterior）的表面點
+    - 進針點：中段高度附近、最靠後方（-Y = Posterior）的表面點（見 posterior_surface_point）
 
     方向估計原本是直接取 PCA 最大特徵值的主軸（最長軸）。但真實椎體（尤其加上後側椎弓／
     棘突後）在左右（X）或前後（Y）方向的點雲延伸，常常比上下（Z，椎體高度）方向還長，
@@ -32,12 +49,7 @@ def plan_screw(mask, affine, slab_mm=5.0):
     if direction[2] < 0:
         direction = -direction
 
-    surface = mask & ~ndimage.binary_erosion(mask)
-    surf_mm = voxels_to_mm(np.argwhere(surface), affine)
-
-    in_slab = np.abs(surf_mm[:, 2] - centroid[2]) < slab_mm
-    candidates = surf_mm[in_slab] if in_slab.any() else surf_mm
-    entry = candidates[np.argmin(candidates[:, 1])]  # 最後方 = y 最小
+    entry = posterior_surface_point(mask, affine, slab_mm=slab_mm)
 
     return {
         "entry": entry,
