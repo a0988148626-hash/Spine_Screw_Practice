@@ -5,7 +5,7 @@ import nibabel as nib
 import numpy as np
 
 from src.io_utils import load_pair
-from src.segment import seed_from_mask, segment_bone_component
+from src.segment import seed_from_mask, segment_bone_component, params_for_label
 from src.plan import plan_screw
 from src.metrics import dice, hd95, angle_deg
 
@@ -23,7 +23,7 @@ def run_case(ct_path, seg_path, label, out_dir=None, save_outputs=True):
         raise ValueError(f"標註中找不到標籤 {label}，請確認 VerSe 的標籤編號")
 
     seed = seed_from_mask(gt_mask)
-    pred_mask = segment_bone_component(ct, seed, spacing=spacing)
+    pred_mask = segment_bone_component(ct, seed, spacing=spacing, **params_for_label(label))
 
     plan_gt = plan_screw(gt_mask, affine)
     plan_pred = plan_screw(pred_mask, affine)

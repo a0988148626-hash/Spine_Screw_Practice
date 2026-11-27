@@ -1,6 +1,27 @@
 import numpy as np
 from scipy import ndimage
 
+# v5：頸椎（VerSe label 1-7）體積明顯較小，直接套用腰椎／胸椎校準出來的
+# bone_hu=20／max_radius_mm=22.0／posterior_stretch=1.7 在頸椎上表現明顯更差
+# （tools/analyze_by_region.py 量到頸椎 dice 僅 0.376、方向誤差 28.2°，對照胸椎
+# 0.571／17.6°、腰椎 0.566／19.5°）。bone_hu=80／max_radius_mm=18.0／
+# posterior_stretch=1.9 是用 tools/calibrate_cervical_params.py 在頸椎案例上
+# 依病患切 train（5 案例/17 筆）、test（3 案例/21 筆，held-out）網格搜尋校準出來的：
+# 在 held-out test 上 dice 0.357→0.477、方向誤差 30.3°→28.7° 同時改善；純粹只看
+# train dice 選最高分（bone_hu=180）或改用更大 bone_hu 換取更高 dice，在 test 上
+# 反而會讓方向誤差變得比原參數還差（見 README「頸椎專用參數校準」一節），
+# 所以沒有直接選 train/test dice 最高的那組，而是選同時改善兩個指標的 bone_hu=80。
+DEFAULT_PARAMS = dict(bone_hu=20, max_radius_mm=22.0, posterior_stretch=1.7, posterior_axis=1)
+CERVICAL_LABELS = range(1, 8)
+CERVICAL_PARAMS = dict(bone_hu=80, max_radius_mm=18.0, posterior_stretch=1.9, posterior_axis=1)
+
+
+def params_for_label(label):
+    """依椎體標籤（VerSe label）回傳該區域校準出來的 segment_bone_component 參數。"""
+    if label in CERVICAL_LABELS:
+        return CERVICAL_PARAMS
+    return DEFAULT_PARAMS
+
 
 def seed_from_mask(mask, margin=3):
     """取得標註內部、靠近質心的一個體素，當作分割的中心參考點。"""

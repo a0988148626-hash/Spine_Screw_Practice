@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from src.io_utils import load_pair
-from src.segment import seed_from_mask, segment_bone_component
+from src.segment import seed_from_mask, segment_bone_component, DEFAULT_PARAMS
 from src.plan import plan_screw
 from src.metrics import dice, hd95, angle_deg
 
@@ -35,8 +35,6 @@ CERVICAL_LABELS = range(1, 8)
 
 TRAIN_CASES = ["sub-verse041", "sub-verse205", "sub-verse221", "sub-verse252", "sub-verse276"]
 TEST_CASES = ["sub-verse225", "sub-verse230", "sub-verse242"]
-
-DEFAULT_PARAMS = dict(bone_hu=20, max_radius_mm=22.0, posterior_stretch=1.7, posterior_axis=1)
 
 BONE_HU_GRID = [0, 10, 20, 30, 50, 80]
 MAX_RADIUS_GRID = [8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0]
