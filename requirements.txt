@@ -3,3 +3,5 @@ scipy
 nibabel
 matplotlib
 reportlab
+totalsegmentator  # v8：預設分割 backbone，見 src/totalsegmentator_backend.py；
+                  # batch_run.py --backend own 可以切回原本的 HU+橢球法，不需要這個依賴

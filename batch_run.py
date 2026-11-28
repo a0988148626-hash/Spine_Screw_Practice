@@ -104,6 +104,14 @@ def main():
         action="store_true",
         help="不輸出每案例的預測遮罩 NIfTI 與單筆 JSON（只留批次 CSV／摘要，省空間）",
     )
+    parser.add_argument(
+        "--backend",
+        choices=["totalsegmentator", "own"],
+        default="totalsegmentator",
+        help="分割 backbone。預設 totalsegmentator（v8，見 README「用 TotalSegmentator 驗證...」"
+             "一節；需要網路下載模型權重、torch／totalsegmentator 依賴，CPU 上一案例約 20-30 秒）。"
+             "own 是 v1-v6 原本的 HU+橢球近似，純 numpy/scipy、不需要額外依賴或網路，但準確度明顯較低。",
+    )
     args = parser.parse_args()
 
     data_dir = Path(args.data_dir)
@@ -130,6 +138,7 @@ def main():
                 str(seg_path),
                 out_dir=None if args.no_masks else out_dir,
                 save_outputs=not args.no_masks,
+                backend=args.backend,
             )
         except Exception as exc:
             errors.append({"case": case_id, "label": None, "error": str(exc)})

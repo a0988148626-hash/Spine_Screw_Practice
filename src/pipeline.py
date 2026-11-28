@@ -1,4 +1,6 @@
 import json
+import subprocess
+import tempfile
 from pathlib import Path
 
 import nibabel as nib
@@ -8,6 +10,7 @@ from src.io_utils import load_pair
 from src.segment import seed_from_mask, segment_bone_component, params_for_label
 from src.plan import plan_screw, neighbor_tangent_direction
 from src.metrics import dice, hd95, angle_deg
+from src.totalsegmentator_backend import run_totalsegmentator, load_totalsegmentator_masks
 
 
 def run_case(ct_path, seg_path, label, out_dir=None, save_outputs=True):
@@ -57,8 +60,36 @@ def run_case(ct_path, seg_path, label, out_dir=None, save_outputs=True):
     return result
 
 
-def run_case_all_labels(ct_path, seg_path, out_dir=None, save_outputs=True):
+def _totalsegmentator_masks_for_case(ct_path, expected_shape):
+    """對這個案例跑一次 TotalSegmentator，回傳 {verse_label: pred_mask}（RAS
+    canonical，跟 expected_shape 對齊）。失敗（TotalSegmentator 本身出錯、或
+    輸出形狀跟標註不一致）時回傳空字典，呼叫端會讓每個標籤各自退回 own 方法，
+    不是讓整個案例失敗。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        out_nifti = Path(tmp) / "ts_total.nii.gz"
+        try:
+            run_totalsegmentator(ct_path, out_nifti)
+        except subprocess.CalledProcessError:
+            return {}
+        return load_totalsegmentator_masks(out_nifti, expected_shape)
+
+
+def run_case_all_labels(ct_path, seg_path, out_dir=None, save_outputs=True, backend="totalsegmentator"):
     """對單一案例的「所有」椎體標籤一起執行分割、規劃與評估（CT／標註只載入一次）。
+
+    v8：分割 backbone 預設改用 TotalSegmentator（`backend="totalsegmentator"`），
+    取代 v1-v6 一直使用的 HU+橢球近似（`backend="own"`，src/segment.py）。
+    tools/evaluate_totalsegmentator_planning.py 的對照實驗證實這是目前最高槓桿的
+    單一改動：整體 dice 0.560→0.833、進針點誤差 17.1→6.7mm、方向誤差 6.8°→1.5°
+    （完整數字見 README「用 TotalSegmentator 驗證『換掉分割方法』的改善空間」）。
+    TotalSegmentator 沒有對應類別的標籤（VerSe 25=L6 等）、或這個案例 TotalSegmentator
+    本身執行失敗時，該標籤（或整個案例）自動退回 `own` 方法，不會整批失敗。
+
+    這是一個誠實的取捨：換上外部預訓練模型，不再是純 numpy/scipy 自己寫的教學
+    管線，多了 torch／totalsegmentator 依賴（約 2GB）、第一次執行需要網路下載模型
+    權重、沒有 GPU 的機器上一個案例約 20-30 秒。想要原本從零自己寫的版本，
+    `batch_run.py` 傳 `--backend own` 切回去。`run_case()`／`run_pipeline.py`
+    （單案例 CLI）維持不變，仍是原本的 `own` 方法。
 
     v6：方向估計改用 tools/evaluate_spine_trajectory.py 驗證過的「整條脊柱走向」
     （同案例內前一個、後一個椎體的質心連線，見 src/plan.py 的
@@ -78,21 +109,32 @@ def run_case_all_labels(ct_path, seg_path, out_dir=None, save_outputs=True):
     既有 CSV／JSON 輸出邏輯）；單一標籤分割失敗時跳過該標籤，不影響同案例其他
     標籤（跟 run_case() 分開呼叫、個別失敗互不影響的行為一致）。
     """
+    if backend not in ("totalsegmentator", "own"):
+        raise ValueError(f"未知的 backend：{backend}（只接受 'totalsegmentator' 或 'own'）")
+
     ct, seg, affine, spacing = load_pair(ct_path, seg_path)
     stem = Path(ct_path).stem.replace("_ct", "").replace(".nii", "")
     voxel_volume_mm3 = float(np.prod(spacing))
     labels = sorted(int(v) for v in np.unique(seg) if v != 0)
+
+    ts_masks = {}
+    if backend == "totalsegmentator":
+        ts_masks = _totalsegmentator_masks_for_case(ct_path, seg.shape)
 
     entries = []  # 依標籤遞增（＝由上往下）排序，每個案例唯一的解剖順序
     for label in labels:
         gt_mask = seg == label
         if not gt_mask.any():
             continue
-        try:
-            seed = seed_from_mask(gt_mask)
-            pred_mask = segment_bone_component(ct, seed, spacing=spacing, **params_for_label(label))
-        except ValueError:
-            continue
+        seed = None  # TotalSegmentator 不用種子點；種子點只有 own 方法才有意義
+        if label in ts_masks:
+            pred_mask = ts_masks[label]
+        else:
+            try:
+                seed = seed_from_mask(gt_mask)
+                pred_mask = segment_bone_component(ct, seed, spacing=spacing, **params_for_label(label))
+            except ValueError:
+                continue
         plan_gt = plan_screw(gt_mask, affine)
         plan_pred = plan_screw(pred_mask, affine)
         entries.append({
@@ -120,7 +162,7 @@ def run_case_all_labels(ct_path, seg_path, out_dir=None, save_outputs=True):
         result = {
             "case": stem,
             "label": label,
-            "seed_voxel": list(e["seed"]),
+            "seed_voxel": list(e["seed"]) if e["seed"] is not None else None,
             "dice": round(dice(pred_mask, gt_mask), 4),
             "hd95_mm": round(hd95(pred_mask, gt_mask, spacing), 2),
             "entry_error_mm": round(float(np.linalg.norm(plan_pred["entry"] - plan_gt["entry"])), 2),
