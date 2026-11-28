@@ -24,6 +24,36 @@ def posterior_surface_point(mask, affine, slab_mm=5.0):
     return candidates[np.argmin(candidates[:, 1])]  # 最後方 = y 最小
 
 
+def neighbor_tangent_direction(centroids, index):
+    """用同一案例中前後相鄰椎體的質心向量估計局部脊柱走向，取代單一椎體 PCA。
+
+    單一椎體的 PCA 在三個主軸跟 Z 軸的夾角本來就接近（近似平手）時天生不穩定——
+    預測遮罩只是粗略的 HU＋橢球近似，形狀跟 GT 有落差，就足以讓「選哪一軸」翻到
+    另一條方向真的不同的主軸（不是同一軸的符號翻轉），夾角可以到 60～90 度以上
+    （在 sub-verse242 的 C6／C7 觀察到，見 README「頸椎專用參數校準」一節限制 2）。
+    改成直接用「這個案例裡前一個、後一個椎體的質心連線」當作局部脊柱走向，不依賴
+    單一椎體自己的點雲形狀，理論上應該對分割誤差更不敏感。
+
+    centroids：同一案例內依解剖順序（VerSe label 遞增＝由上往下）排好的質心陣列
+    （世界座標 mm），index：要估計方向的椎體在這個陣列裡的索引。邊界椎體（整個
+    案例裡最上面或最下面那個，只有一側鄰居）用唯一可得的單側向量；只有一個椎體
+    時無法估計，丟例外。
+    """
+    n = len(centroids)
+    if n < 2:
+        raise ValueError("案例內可用椎體少於 2 個，無法用鄰近質心估計脊柱走向")
+    if 0 < index < n - 1:
+        vec = centroids[index + 1] - centroids[index - 1]
+    elif index < n - 1:
+        vec = centroids[index + 1] - centroids[index]
+    else:
+        vec = centroids[index] - centroids[index - 1]
+    direction = vec / np.linalg.norm(vec)
+    if direction[2] < 0:
+        direction = -direction
+    return direction
+
+
 def plan_screw(mask, affine, slab_mm=5.0):
     """
     幾何版螺釘規劃（教學用近似）：
