@@ -225,6 +225,9 @@ nnU-Net 訓練出來、已發表、支援 CPU 推論的預訓練模型——直�
 做分割，不做螺釘規劃（進針點、方向估計）——這個專案的另一半核心內容（`src/plan.py`）它
 完全沒有，真正要做到臨床可用，不管底層分割用哪個方法，螺釘規劃這一層都還是要另外建。
 
+這個對照實驗後來已於 v8 正式接入生產流程，不再只是旁邊的比較腳本，見下方「v8：
+TotalSegmentator 成為正式流程的預設分割」一節。
+
 ## 讓螺釘規劃更貼近臨床：安全角度比對的失敗與分割品質的影響
 
 使用者要求讓這個練習更貼近真正對臨床有幫助的方向。第一個嘗試——把規劃輸出的角度跟文獻
@@ -282,12 +285,51 @@ entry／direction 估計方式）本身沒有本質上的問題，v4-v6 一路�
 幅度太小，不足以讓這條線變得有意義**——證實即使用了目前能找到最好的公開分割工具，沒有
 真正的椎弓根子結構分割，這個驗證就是做不到，不是工具不夠準的問題。
 
+## v8：TotalSegmentator 成為正式流程的預設分割
+
+使用者要求把上面的對照實驗從「比較腳本」升級成正式流程的預設分割，不要只是放在旁邊展示。
+
+**改動**：新增 `src/totalsegmentator_backend.py`，封裝 TotalSegmentator 執行與輸出載入，
+含 TS 類別 -> VerSe 標籤對照表。`src/pipeline.py` 的 `run_case_all_labels()` 新增
+`backend` 參數，預設 `"totalsegmentator"`；傳 `backend="own"`（`batch_run.py` 對應
+`--backend own`）可以切回 v1-v6 原本的 HU+橢球近似。TotalSegmentator 沒有對應類別的
+標籤（VerSe 偶爾出現的 25=L6 等）、或這個案例 TotalSegmentator 本身執行失敗時，該標籤
+自動退回 `own` 方法，不會整批失敗。`run_case()`／`run_pipeline.py`（單案例 CLI）維持
+不變，仍是原本的 `own` 方法——沒有「整個案例」的語境，保持現狀比強行塞進去更合理。
+
+**完整 355 筆重新驗證**（`outputs/batch_v8_totalsegmentator/`，成功率 355/355）：
+
+| | v6（own，HU+橢球近似） | v8（totalsegmentator，正式預設） |
+|---|---|---|
+| 整體 dice 平均／中位數 | 0.560／0.565 | **0.832／0.874** |
+| 整體進針點誤差平均／中位數 | 17.1／16.6 mm | **6.8／3.0 mm** |
+| 整體方向誤差平均／中位數 | 6.9／2.0° | **1.6／0.9°** |
+| 頸椎 dice 平均／中位數 | 0.487／0.502 | **0.798／0.799** |
+| 頸椎方向誤差平均／中位數 | 11.3／5.5° | **1.7／1.4°** |
+
+跟先前對照實驗的數字一致（只是從比較腳本正式接進了 `batch_run.py` 本身）。
+
+**已知限制（誠實記錄，不是這次才發現的，換成預設後更需要寫清楚）**：少數案例會出現
+TotalSegmentator 把椎體編號整個錯位的情況——例如 `sub-verse252` 的 label 14-23
+dice 掉到 0.09、0.29、0.0006、0 這種接近完全不重疊的數字，推測是這個案例的影像視野
+或解剖變異讓 TotalSegmentator 自動數椎體數錯了，不是單純分割不準。這也是為什麼 dice
+的中位數（0.874）明顯高於平均值（0.832）——少數整節編號錯位的案例把平均值拉下來，
+但沒有改變「典型案例表現很好」這個事實。
+
+**這是誠實的取捨，不是單純的升級**：接上外部預訓練模型，`batch_run.py` 的預設行為
+不再是純 numpy/scipy 自己寫的教學管線，多了 torch／totalsegmentator 依賴（約 2GB，
+見 `requirements.txt`）、第一次執行需要網路下載模型權重、沒有 GPU 的機器上一個案例約
+20-30 秒（純 own 方法幾乎是瞬間）。這個取捨值得，但不是沒有代價——想要原本從零自己寫
+的版本，`--backend own` 隨時切回去。
+
 ## 批次執行（多案例統計）
 
 ```bash
 python batch_run.py --data-dir data/verse --out outputs/batch
 # 只跑特定標籤、不輸出每案例的預測遮罩（省空間）：
 python batch_run.py --data-dir data/verse --labels 20,21,22 --out outputs/batch --no-masks
+# 切回 v1-v6 原本的 HU+橢球近似（純 numpy/scipy，不需要 TotalSegmentator 依賴或網路）：
+python batch_run.py --data-dir data/verse --out outputs/batch --backend own
 ```
 
 掃描 `--data-dir` 底下所有 `<case>_ct.nii.gz` / `<case>_seg-vert_msk.nii.gz` 配對，逐案例、逐標籤執行後輸出。支援兩種版面：合成資料的扁平目錄，或 VerSe 官方下載的 `rawdata/`／`derivatives/` BIDS 版面（會自動偵測）。
