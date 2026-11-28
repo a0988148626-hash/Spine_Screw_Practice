@@ -4,6 +4,9 @@ VerSe 脊椎 CT 的椎體分割與幾何螺釘規劃練習流程。僅供練習�
 
 GitHub（private）：https://github.com/a0988148626-hash/Spine_Screw_Practice
 
+含圖表的總結報告（涵蓋這個專案與 disc-herniation-practice 兩個練習專案的進展）：
+[`reports/clinical_value_report.html`](reports/clinical_value_report.html)（下載後用瀏覽器開啟）
+
 ## 安裝
 
 ```bash
