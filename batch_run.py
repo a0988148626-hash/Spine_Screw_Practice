@@ -22,7 +22,7 @@ from pathlib import Path
 import nibabel as nib
 import numpy as np
 
-from src.pipeline import run_case
+from src.pipeline import run_case_all_labels
 
 CT_SUFFIX = "_ct.nii.gz"
 SEG_SUFFIX = "_seg-vert_msk.nii.gz"
@@ -120,21 +120,32 @@ def main():
     errors = []
 
     for ct_path, seg_path, case_id in cases:
-        target_labels = requested_labels if requested_labels is not None else labels_in_case(seg_path)
+        # run_case_all_labels 一次載入整個案例、處理案例內所有標籤：方向估計需要
+        # 同案例內前後相鄰椎體的質心（見 src/pipeline.py 的 v6 說明），所以即使用
+        # --labels 只想要部分標籤的結果，仍要讓它看到整個案例才能正確建立鄰居關係，
+        # 篩選改成在這裡依 requested_labels 篩選輸出，不透過參數跳過其他標籤的分割。
+        try:
+            case_results = run_case_all_labels(
+                str(ct_path),
+                str(seg_path),
+                out_dir=None if args.no_masks else out_dir,
+                save_outputs=not args.no_masks,
+            )
+        except Exception as exc:
+            errors.append({"case": case_id, "label": None, "error": str(exc)})
+            print(f"[失敗] {case_id}（整個案例）：{exc}")
+            continue
+
+        results_by_label = {r["label"]: r for r in case_results}
+        target_labels = requested_labels if requested_labels is not None else sorted(results_by_label)
         for label in target_labels:
-            try:
-                result = run_case(
-                    str(ct_path),
-                    str(seg_path),
-                    label,
-                    out_dir=None if args.no_masks else out_dir,
-                    save_outputs=not args.no_masks,
-                )
-                rows.append(result)
-                print(f"[完成] {case_id} label={label} dice={result['dice']}")
-            except Exception as exc:
-                errors.append({"case": case_id, "label": label, "error": str(exc)})
-                print(f"[失敗] {case_id} label={label}：{exc}")
+            result = results_by_label.get(label)
+            if result is None:
+                errors.append({"case": case_id, "label": label, "error": "分割失敗或標註中找不到該標籤"})
+                print(f"[失敗] {case_id} label={label}：分割失敗或標註中找不到該標籤")
+                continue
+            rows.append(result)
+            print(f"[完成] {case_id} label={label} dice={result['dice']}")
 
     csv_path = out_dir / "batch_results.csv"
     if rows:
