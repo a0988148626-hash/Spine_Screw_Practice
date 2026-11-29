@@ -22,6 +22,8 @@ python run_pipeline.py \
   --ct data/verse/<案例>_ct.nii.gz \
   --seg data/verse/<案例>_seg-vert_msk.nii.gz \
   --label 20
+# 跟 batch_run.py 一樣預設用 TotalSegmentator；切回 v1-v6 的 HU+橢球近似：
+python run_pipeline.py --ct ... --seg ... --label 20 --backend own
 ```
 
 輸出寫入 `outputs/`：結果 JSON 與預測遮罩 NIfTI。
@@ -297,8 +299,12 @@ entry／direction 估計方式）本身沒有本質上的問題，v4-v6 一路�
 `backend` 參數，預設 `"totalsegmentator"`；傳 `backend="own"`（`batch_run.py` 對應
 `--backend own`）可以切回 v1-v6 原本的 HU+橢球近似。TotalSegmentator 沒有對應類別的
 標籤（VerSe 偶爾出現的 25=L6 等）、或這個案例 TotalSegmentator 本身執行失敗時，該標籤
-自動退回 `own` 方法，不會整批失敗。`run_case()`／`run_pipeline.py`（單案例 CLI）維持
-不變，仍是原本的 `own` 方法——沒有「整個案例」的語境，保持現狀比強行塞進去更合理。
+自動退回 `own` 方法，不會整批失敗。
+
+**後續更新**：`run_case()`／`run_pipeline.py`（單案例 CLI）後來也補上了同一套 `backend`
+參數（預設一致為 `"totalsegmentator"`），只影響分割，不影響方向估計——單案例 CLI
+沒有「整個案例」的鄰居可用，方向估計仍維持 v1-v4 的單椎體 PCA（跟上面 v6 一節說明
+的理由一樣）。
 
 **完整 355 筆重新驗證**（`outputs/batch_v8_totalsegmentator/`，成功率 355/355）：
 

@@ -13,20 +13,34 @@ from src.metrics import dice, hd95, angle_deg
 from src.totalsegmentator_backend import run_totalsegmentator, load_totalsegmentator_masks
 
 
-def run_case(ct_path, seg_path, label, out_dir=None, save_outputs=True):
+def run_case(ct_path, seg_path, label, out_dir=None, save_outputs=True, backend="totalsegmentator"):
     """對單一案例、單一椎體標籤執行分割、規劃與評估，回傳結果字典。
 
-    由 run_pipeline.py（單案例 CLI）與 batch_run.py（多案例批次）共用。
+    由 run_pipeline.py（單案例 CLI）與（歷史上）batch_run.py 共用；batch_run.py 現在
+    改叫 run_case_all_labels()。`backend` 跟 run_case_all_labels() 同一套選項
+    （預設 "totalsegmentator"，v8；"own" 切回 v1-v6 的 HU+橢球近似），只影響分割，
+    不影響方向估計——這裡維持單一椎體自己的 PCA（跟 run_case_all_labels() 用整條
+    脊柱走向不同），因為單案例 CLI 沒有「整個案例」的鄰居可用，保留原本的簡單行為。
+
     save_outputs=True 且給定 out_dir 時，會寫出結果 JSON 與預測遮罩 NIfTI。
     """
+    if backend not in ("totalsegmentator", "own"):
+        raise ValueError(f"未知的 backend：{backend}（只接受 'totalsegmentator' 或 'own'）")
+
     ct, seg, affine, spacing = load_pair(ct_path, seg_path)
 
     gt_mask = seg == label
     if not gt_mask.any():
         raise ValueError(f"標註中找不到標籤 {label}，請確認 VerSe 的標籤編號")
 
-    seed = seed_from_mask(gt_mask)
-    pred_mask = segment_bone_component(ct, seed, spacing=spacing, **params_for_label(label))
+    seed = None
+    pred_mask = None
+    if backend == "totalsegmentator":
+        ts_masks = _totalsegmentator_masks_for_case(ct_path, seg.shape)
+        pred_mask = ts_masks.get(label)
+    if pred_mask is None:
+        seed = seed_from_mask(gt_mask)
+        pred_mask = segment_bone_component(ct, seed, spacing=spacing, **params_for_label(label))
 
     plan_gt = plan_screw(gt_mask, affine)
     plan_pred = plan_screw(pred_mask, affine)
@@ -37,7 +51,7 @@ def run_case(ct_path, seg_path, label, out_dir=None, save_outputs=True):
     result = {
         "case": stem,
         "label": label,
-        "seed_voxel": list(seed),
+        "seed_voxel": list(seed) if seed is not None else None,
         "dice": round(dice(pred_mask, gt_mask), 4),
         "hd95_mm": round(hd95(pred_mask, gt_mask, spacing), 2),
         "entry_error_mm": round(float(np.linalg.norm(plan_pred["entry"] - plan_gt["entry"])), 2),
