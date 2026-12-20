@@ -330,12 +330,55 @@ entry／direction 估計方式）本身沒有本質上的問題，v4-v6 一路�
 
 跟先前對照實驗的數字一致（只是從比較腳本正式接進了 `batch_run.py` 本身）。
 
+**統計檢定（v9，新增 `tools/compare_methods_stats.py`）**：上面的點估計數字沒有統計
+檢定支撐「這個差異是不是雜訊」。dice 是有界 0-1、非常態分布、逐案例配對的量測值，
+用 paired Wilcoxon signed-rank test（不是 t-test）；差異（TotalSegmentator − own）的
+95% CI 用 bootstrap percentile method（**以 case 為單位**重抽 2000 次——同一個 case
+底下有多個椎體標籤，逐標籤重抽會把 case 內的相關性誤當獨立觀測，低估變異讓 CI 假窄，
+這跟 disc-herniation-practice 那邊以病患為單位做 bootstrap 是同一個理由）；整體 + 3
+區域（頸椎/胸椎/腰椎）x 3 指標（dice／進針點誤差／方向誤差）＝ 12 組比較，一次用
+Holm-Bonferroni 校正：
+
+| 比較 | Δmean(B-A) | Δmedian(B-A) | Wilcoxon raw p | Holm-adjusted p |
+|---|---|---|---|---|
+| 整體｜dice | +0.272 [+0.221,+0.309] | +0.296 [+0.287,+0.312] | 1.36e-46 | 1.64e-45 |
+| 整體｜進針點誤差 | -10.37 [-12.02,-8.62] mm | -11.69 [-13.13,-10.07] mm | 1.67e-35 | 1.84e-34 |
+| 整體｜方向誤差 | -5.34 [-6.77,-4.22]° | -1.17 [-1.44,-0.90]° | 2.01e-32 | 2.01e-31 |
+| 頸椎｜dice | +0.311 [+0.283,+0.335] | +0.301 [+0.262,+0.346] | 7.28e-12 | 2.18e-11 |
+| 頸椎｜進針點誤差 | -7.33 [-9.50,-5.72] mm | -6.04 [-9.64,-5.34] mm | 2.58e-07 | 2.58e-07 |
+| 頸椎｜方向誤差 | -9.60 [-13.06,-7.11]° | -4.42 [-9.55,-2.80]° | 5.54e-09 | 1.11e-08 |
+| 胸椎｜dice | +0.271 [+0.221,+0.300] | +0.294 [+0.287,+0.307] | 5.52e-28 | 4.97e-27 |
+| 胸椎｜進針點誤差 | -9.03 [-11.09,-6.99] mm | -10.01 [-11.92,-7.90] mm | 9.50e-17 | 6.65e-16 |
+| 胸椎｜方向誤差 | -4.29 [-6.15,-2.90]° | -0.94 [-1.27,-0.55]° | 4.09e-14 | 1.64e-13 |
+| 腰椎｜dice | +0.262 [+0.181,+0.325] | +0.298 [+0.275,+0.330] | 1.39e-14 | 8.33e-14 |
+| 腰椎｜進針點誤差 | -13.27 [-15.85,-10.32] mm | -16.37 [-18.66,-13.16] mm | 4.95e-17 | 3.96e-16 |
+| 腰椎｜方向誤差 | -5.61 [-7.15,-4.10]° | -1.13 [-1.51,-0.82]° | 1.50e-14 | 8.33e-14 |
+
+**12/12 組比較校正後都顯著**——跟上面點估計數字看起來的差距（dice 幾乎翻倍、進針點誤差
+/方向誤差降到 1/3 甚至更低）一致，效應量大到不需要靠統計檢定才看得出來，但這次補上
+CI 跟校正後 p 值，讓「換掉分割方法」這個結論不只是「數字看起來差很多」，而是有嚴謹的
+統計基礎。完整報告見 `outputs/compare_v6_vs_v8_stats.txt`（用
+`python tools/compare_methods_stats.py --csv-a outputs/batch_v6_trajectory/batch_results.csv
+--csv-b outputs/batch_v8_totalsegmentator/batch_results.csv` 重新產生）。
+
 **已知限制（誠實記錄，不是這次才發現的，換成預設後更需要寫清楚）**：少數案例會出現
 TotalSegmentator 把椎體編號整個錯位的情況——例如 `sub-verse252` 的 label 14-23
 dice 掉到 0.09、0.29、0.0006、0 這種接近完全不重疊的數字，推測是這個案例的影像視野
 或解剖變異讓 TotalSegmentator 自動數椎體數錯了，不是單純分割不準。這也是為什麼 dice
 的中位數（0.874）明顯高於平均值（0.832）——少數整節編號錯位的案例把平均值拉下來，
 但沒有改變「典型案例表現很好」這個事實。
+
+**另一個已知陷阱（v9 補統計檢定時才發現，誠實記錄）**：`_totalsegmentator_masks_for_case`
+的 fallback 設計（TotalSegmentator 失敗時退回 `own`，見上方「改動」一節）原意是讓
+單一案例的失敗不拖垮整批，但這個 fallback 是**完全靜默**的——如果 TotalSegmentator
+因為依賴版本問題在每個案例內部都 crash（例如這次遇到的 `timm`/`torch` 不相容，見
+`requirements.txt` 的 `timm` 註解），而且 crash 沒有讓 subprocess 回傳非 0 的 exit
+code，`batch_run.py` 會認為「這個案例跑完了、沒有錯誤」，但 `outputs/batch_v8_totalsegmentator/`
+其實跟 `--backend own` 的輸出一模一樣（byte-for-byte 相同），因為每個標籤都 fallback
+回 own 方法——沒有任何錯誤訊息、`batch_errors.json` 也不會記錄。這次是靠事後跟
+own-backend 的 CSV 算 md5 比對才抓到。**這代表單看「成功率 355/355、無錯誤」不足以
+確認真的用了 TotalSegmentator**；之後如果重跑這組驗證，建議先確認輸出 CSV 跟
+`outputs/batch_v6_trajectory/batch_results.csv` 不完全相同，當作基本的 sanity check。
 
 **這是誠實的取捨，不是單純的升級**：接上外部預訓練模型，`batch_run.py` 的預設行為
 不再是純 numpy/scipy 自己寫的教學管線，多了 torch／totalsegmentator 依賴（約 2GB，
