@@ -136,9 +136,13 @@ non-parametric test and bootstrap confidence intervals across twelve
 metric-by-region combinations, all significant in the same direction as the
 raw point estimates; and the software's own development history, including a
 concrete silent-failure bug in its benchmarking harness and the fix for it,
-is preserved and documented rather than silently corrected. These are
-offered as evidence of reproducibility and of a benchmarking methodology
-worth reusing, not as evidence of adoption that does not yet exist.
+is preserved and documented rather than silently corrected. Each tagged
+release is automatically archived by Zenodo with its own DOI (e.g.
+[10.5281/zenodo.25454239](https://doi.org/10.5281/zenodo.25454239)), giving
+the software a stable, citable record independent of this paper's own
+review outcome. These are offered as evidence of reproducibility and of a
+benchmarking methodology worth reusing, not as evidence of adoption that
+does not yet exist.
 
 # AI usage disclosure
 
