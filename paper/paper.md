@@ -9,7 +9,7 @@ tags:
   - surgical planning
   - benchmarking
 authors:
-  - name: '[Author Name]'
+  - name: 'Ryan Pan'
     affiliation: 1
 affiliations:
   - index: 1
