@@ -3,6 +3,8 @@ scipy
 nibabel
 matplotlib
 reportlab
+pandas  # tools/analyze_by_region.py、tools/compare_methods_stats.py 用來讀/合併
+        # batch_run.py 輸出的 CSV（v9 新增 compare_methods_stats.py 時漏掉，補上）
 totalsegmentator  # v8：預設分割 backbone，見 src/totalsegmentator_backend.py；
                   # batch_run.py --backend own 可以切回原本的 HU+橢球法，不需要這個依賴
 timm>=1.0.24      # totalsegmentator/nnunetv2 的間接依賴；某些環境預設裝到的舊版

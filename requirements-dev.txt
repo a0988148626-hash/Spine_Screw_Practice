@@ -1,0 +1,9 @@
+# 測試用的最小依賴集合，刻意不包含 requirements.txt 的 totalsegmentator/timm
+# （拉進 torch，~2GB，而且這兩個套件版本要互相搭配，見 requirements.txt 的
+# timm 註解——CI 只測 --backend own 這條純 numpy/scipy 路徑，不需要這些依賴，
+# 裝了反而拖慢、也更容易因為第三方套件版本問題而 CI 不穩定）。
+numpy
+scipy
+nibabel
+pandas
+pytest
