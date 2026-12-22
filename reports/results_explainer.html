@@ -1,0 +1,456 @@
+<!-- layout: single-column long-form article; charts are full-width cards within it -->
+<meta charset="utf-8">
+<title>椎體分割與螺釘規劃：換掉分割方法的威力</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="spine_screw_practice v9 的學習型文章與互動圖表：VerSe CT 椎體分割＋螺釘路徑規劃練習的完整演進故事。從 v1 侵蝕連通元件法 93% 失敗率，到 v4 修正方向估計成功率 100%，到 v6 整條脊柱走向取代單一椎體 PCA、方向誤差中位數從 17.6° 降到 2.0°，到 v8 接上 TotalSegmentator 預訓練模型 dice 幾乎翻倍，v9 用 Wilcoxon 檢定與 bootstrap CI 證明 12/12 組比較全部顯著改善。同時誠實記錄椎弓根安全角度比對三次嘗試全部失敗的故事——沒有子結構金標準，純幾何方法做不到。圖表可互動 hover 看數值。">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+:root{
+  color-scheme: light;
+  --bg:#f9f9f9; --surface:#ffffff; --ink:#191919; --ink-2:#666666;
+  --line:#e7e7e7; --axis:#c2c2c2; --ring:rgba(11,11,11,0.10);
+  --series-1:#257de0; --series-1-wash:rgba(37,125,224,.12);
+  --series-2:#f47230; --series-3:#00b894;
+  --good:#0aac23; --warning:#fbb315; --critical:#dc3c3d;
+  --good-ink:#006c10;
+  --font-head:'Space Grotesk',sans-serif; --font-body:'Inter',sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme: dark;
+    --bg:#0b0b0b; --surface:#191919; --ink:#efefef; --ink-2:#9c9c9c;
+    --line:#303030; --axis:#474747; --ring:rgba(255,255,255,0.10);
+    --series-1:#338ced; --series-1-wash:rgba(51,140,237,.16);
+    --series-2:#e76624; --series-3:#00a888;
+    --good:#0aac23; --warning:#fbb315; --critical:#eb6263;
+    --good-ink:#53c556;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#0b0b0b; --surface:#191919; --ink:#efefef; --ink-2:#9c9c9c;
+  --line:#303030; --axis:#474747; --ring:rgba(255,255,255,0.10);
+  --series-1:#338ced; --series-1-wash:rgba(51,140,237,.16);
+  --series-2:#e76624; --series-3:#00a888;
+  --good:#0aac23; --warning:#fbb315; --critical:#eb6263;
+  --good-ink:#53c556;
+}
+
+*{box-sizing:border-box;}
+body{
+  margin:0; background:var(--bg); color:var(--ink); font-family:var(--font-body);
+  font-size:16px; line-height:1.7; -webkit-font-smoothing:antialiased;
+  padding-left:max(16px, env(safe-area-inset-left,0px));
+  padding-right:max(16px, env(safe-area-inset-right,0px));
+}
+.wrap{max-width:760px; margin:0 auto; padding-block:3rem 5rem;}
+
+h1,h2,h3{font-family:var(--font-head); font-weight:600; line-height:1.3; text-wrap:balance; color:var(--ink);}
+h1{font-size:clamp(1.7rem,5vw,2.4rem); font-weight:700; margin:0 0 .6rem;}
+h2{font-size:1.35rem; margin:3rem 0 1rem;}
+h3{font-size:1.05rem; margin:1.6rem 0 .6rem;}
+p{margin:0 0 1.1rem; max-width:65ch;}
+.lede{color:var(--ink-2); font-size:1.08rem; max-width:60ch;}
+strong{color:var(--ink); font-weight:600;}
+code{font-family:ui-monospace,monospace; font-size:.88em; background:var(--line); padding:.1em .35em; border-radius:4px;}
+.meta{display:flex; flex-wrap:wrap; gap:.5rem 1rem; font-size:.8rem; color:var(--ink-2); margin-bottom:2rem;}
+.pill{display:inline-block; padding:.2rem .6rem; border-radius:999px; border:1px solid var(--line); background:var(--surface);}
+
+.callout{background:var(--surface); border:1px solid var(--line); border-left:3px solid var(--series-1); border-radius:6px; padding:1.1rem 1.3rem; margin:1.4rem 0;}
+.callout.critical{border-left-color:var(--critical);}
+.callout.good{border-left-color:var(--good);}
+.callout p{margin:0; font-size:.95rem;}
+.callout p+p{margin-top:.6rem;}
+.callout h4{margin:0 0 .5rem; font-family:var(--font-head); font-size:.95rem;}
+
+.card{background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:1.4rem 1.5rem 1.2rem; margin:1.6rem 0;}
+.card-title{font-family:var(--font-head); font-size:.95rem; font-weight:600; margin:0 0 .2rem;}
+.card-sub{color:var(--ink-2); font-size:.82rem; margin:0 0 1rem;}
+
+.legend{display:flex; flex-wrap:wrap; gap:1.1rem; font-size:.78rem; color:var(--ink-2); margin:.6rem 0 0;}
+.legend .key{display:inline-flex; align-items:center; gap:.4rem;}
+.legend .swatch{width:10px; height:10px; border-radius:2px; flex:none;}
+.legend .line{width:14px; height:0; border-top:1.5px dashed var(--ink-2); flex:none;}
+.legend .dot{width:9px; height:9px; border-radius:50%; flex:none;}
+
+svg.chart{width:100%; height:auto; overflow:visible; font-family:var(--font-body);}
+svg.chart text{fill:var(--ink-2);}
+.bar{cursor:pointer;}
+.bar:hover, .bar.hovered{filter:brightness(1.08);}
+.axis-line{stroke:var(--axis); stroke-width:1;}
+.grid-line{stroke:var(--line); stroke-width:1;}
+.ref-line{stroke:var(--ink-2); stroke-width:1.5; stroke-dasharray:6 4;}
+
+.tooltip{
+  position:absolute; pointer-events:none; background:var(--ink); color:var(--bg);
+  font-size:.78rem; padding:.45rem .65rem; border-radius:6px; white-space:nowrap;
+  transform:translate(-50%,-100%); margin-top:-10px; opacity:0; transition:opacity .08s;
+  z-index:5; line-height:1.5;
+}
+.tooltip.show{opacity:1;}
+.tooltip b{font-weight:700;}
+
+.stat-row{display:flex; gap:1.2rem; flex-wrap:wrap; margin:1rem 0 0;}
+.stat{flex:1; min-width:110px;}
+.stat .v{font-family:var(--font-head); font-size:1.5rem; font-weight:700; line-height:1.1;}
+.stat .v.crit{color:var(--critical);}
+.stat .v.ok{color:var(--good-ink);}
+.stat .l{font-size:.78rem; color:var(--ink-2); margin-top:.2rem;}
+
+footer{margin-top:3.5rem; padding-top:1.5rem; border-top:1px solid var(--line); font-size:.8rem; color:var(--ink-2);}
+a{color:var(--series-1);}
+</style>
+
+<div class="wrap">
+
+  <h1>椎體分割與螺釘規劃：換掉分割方法的威力</h1>
+  <p class="lede">用 VerSe CT 分割椎體、幾何規劃螺釘路徑。這篇文章整理從 v1 到 v9 的完整演進：
+  一次從 93% 失敗率救回來的分割方法、一次把方向誤差砍到剩十分之一的規劃邏輯改動、一次換掉分割
+  backbone 讓 dice 幾乎翻倍的實驗，以及一次誠實放棄的驗證嘗試。</p>
+  <div class="meta">
+    <span class="pill">VerSe'19 CT，37 案例 355 筆標籤</span>
+    <span class="pill">12/12 統計檢定顯著</span>
+    <span class="pill">教學練習，非臨床工具</span>
+  </div>
+
+  <h2>想回答的問題</h2>
+  <p>脊椎手術的椎弓根螺釘路徑規劃，第一步是把每節椎體從 CT 裡分割出來，再估計進針點與方向。
+  這個練習想知道：<strong>從零開始寫一套簡化的分割＋規劃管線，在真實 CT 資料上能做到多準？
+  換成真正訓練過的分割模型，能進步多少？</strong>過程中也誠實測試了一條更貼近臨床的延伸——
+  螺釘軌跡是否落在文獻記載的安全角度範圍內。</p>
+
+  <h2>第一個教訓：93% 失敗率，問題不是門檻沒調好</h2>
+  <p>最早版本用 HU 閾值取骨骼、侵蝕切開相鄰椎體接觸，在合成資料上沒問題，但真實資料上
+  <strong>355 筆裡有 330 筆失敗</strong>——全部敗在同一個原因：真實椎體內部的鬆質骨密度跟周圍軟組織
+  高度重疊，不存在一個同時「讓種子點落在門檻之上」又「不會蔓延出去」的全域 HU 門檻。改成「以種子點
+  為中心、固定半徑內做 HU 門檻」的橢球近似後，成功率直接衝到 100%——分割範圍改由空間距離界定，
+  不再依賴這個脆弱假設。</p>
+
+  <div class="card">
+    <p class="card-title">分割方法四版演進</p>
+    <p class="card-sub">v1 成功率僅 7%（下方 dice/方向誤差只計入成功案例，所以看起來沒有「失敗」那麼糟）；v3 把 dice、進針點誤差都改善了，但意外讓方向誤差「雙峰化」——詳見下方說明</p>
+    <svg class="chart" id="chart-seg-evo" viewBox="0 0 680 300"></svg>
+    <div class="legend">
+      <span class="key"><span class="swatch" style="background:var(--series-1)"></span>dice（左軸）</span>
+      <span class="key"><span class="dot" style="background:var(--series-2)"></span>方向誤差平均°（右軸）</span>
+    </div>
+  </div>
+
+  <div class="callout">
+    <h4>v3 讓方向誤差「雙峰化」：追出另一個脆弱假設</h4>
+    <p>v3 把橢球往後側拉長，修正了進針點 Y 座標的系統性偏差，但意外讓 355 筆裡有 124 筆的方向
+    誤差落在 160°-180°（幾乎完全相反方向）。追查發現 <code>plan.py</code> 原本用 PCA 最長軸當方向，
+    但真實椎體往往在左右或前後方向的延伸比上下方向更長——v3 刻意拉長後側方向後，最長軸更容易偏向
+    錯誤的軸，「強制翻成 +Z」這一步對正負號變得極度敏感。v4 改成「在三個主軸裡選跟 Z 軸最平行的
+    那一軸」，不再依賴特徵值排序，方向誤差平均從 89-107° 降到 <strong>19.5°</strong>，而且不再雙峰化。</p>
+  </div>
+
+  <h2>第二個教訓：換個角度想方向估計，誤差砍到剩十分之一</h2>
+  <p>v5 針對頸椎另外校準參數後，發現同一個問題在頸椎更嚴重——頸椎椎體形狀接近各向同性，PCA
+  選主軸天生不穩定。與其在單一椎體裡挑主軸，v6 改用<strong>整條脊柱的走向</strong>：拿前一節、
+  後一節椎體的質心連線當作局部方向，不需要額外模型，純粹重用已經算出來的質心資料。</p>
+
+  <div class="card">
+    <p class="card-title">PCA vs 整條脊柱走向：方向誤差中位數</p>
+    <p class="card-sub">354 筆重新驗證；邊界椎體（每案例最上/最下節）因為只有單側鄰居，仍保留 PCA</p>
+    <svg class="chart" id="chart-pca-vs-traj" viewBox="0 0 680 260"></svg>
+    <div class="legend">
+      <span class="key"><span class="swatch" style="background:var(--series-2)"></span>PCA（舊方法）</span>
+      <span class="key"><span class="swatch" style="background:var(--series-1)"></span>整條脊柱走向（新方法）</span>
+    </div>
+  </div>
+
+  <h2>第三個教訓：換掉分割 backbone，效益比調參數大得多</h2>
+  <p>自製的 HU+橢球法從頭到尾都是簡化版，真正訓練過的分割模型能進步多少？接上 TotalSegmentator
+  （預訓練、CPU 可推論）直接比較，不重新訓練。v8 把它接成正式流程的預設分割，v9 補上統計檢定——
+  12 組「整體/頸椎/胸椎/腰椎 × dice/進針點誤差/方向誤差」比較，Holm-Bonferroni 校正後
+  <strong>全部 12 組都顯著改善</strong>。</p>
+
+  <div class="card">
+    <p class="card-title">換成 TotalSegmentator 後的 dice 改善量（Δ，95% CI）</p>
+    <p class="card-sub">病患層級 bootstrap 2000 次重抽；★ 代表 Holm 校正後仍顯著（12/12 組都是）</p>
+    <svg class="chart" id="chart-dice-delta" viewBox="0 0 680 260"></svg>
+  </div>
+
+  <div class="callout good">
+    <h4>12/12 顯著，而且效應量大到不需要靠統計才看得出來</h4>
+    <p>整體 dice 從 0.560 升到 0.832（Δ+0.272，95% CI [+0.221,+0.309]，p=1.64e-45）；頸椎——
+    自製方法最弱的區域——dice 改善幅度最大（Δ+0.311）。進針點誤差、方向誤差兩個下游規劃指標
+    也同步大幅改善：整體方向誤差中位數從 2.0° 降到 0.9°。這證實規劃邏輯本身沒有本質問題，
+    v4-v6 一路優化下來真正的瓶頸始終是分割品質。</p>
+  </div>
+
+  <h2>誠實放棄的一條線：椎弓根安全角度比對</h2>
+  <p>想讓規劃更貼近臨床，第一個嘗試是把螺釘角度跟文獻記載的椎弓根安全範圍比對。三種不同的幾何
+  近似方法都試過——「進針點→椎體質心」、「椎體本體質心→後方結構質心」、「遮罩內距離轉換最小點」——
+  全部得到同樣的結果。</p>
+
+  <div class="card">
+    <p class="card-title">三次嘗試，落在文獻安全角度範圍內的比例</p>
+    <p class="card-sub">不同的幾何近似方法，結果幾乎一樣——這是足夠強的證據指向同一個根因</p>
+    <svg class="chart" id="chart-safezone" viewBox="0 0 680 220"></svg>
+  </div>
+
+  <div class="callout critical">
+    <h4>不是方法選得不好，是資料本身做不到</h4>
+    <p>三種幾何近似的「平均偏離文獻範圍角度」幾乎相同（17-18°），in-range 比例都在 0-3% 之間——
+    這已經是足夠強的證據：問題不在近似方法挑得好不好，是這個驗證線本質上需要真正標註過的椎弓根
+    子結構資料（手動標註或訓練專用分割模型）才能做，純幾何操作走不出這個天花板。程式碼保留
+    （<code>src/safe_zone.py</code>）供未來參考，但誠實地到此為止，不再嘗試第四種近似。</p>
+  </div>
+
+  <h2>這代表什麼</h2>
+  <p><strong>换分割 backbone 是目前為止最高槓桿的單一改動</strong>——12/12 組統計比較全部顯著，
+  效應量大到不需要靠檢定才看得出來。規劃邏輯（整條脊柱走向）本身也驗證是對的：同一套邏輯，餵進
+  更準的分割，誤差就跟著大幅下降。但分割再準，也回答不了「這條軌跡在臨床上安不安全」——椎弓根
+  安全角度比對的三次失敗說明了，沒有真正的子結構標註，這個問題現在就是答不出來。跟
+  <code>disc-herniation-practice</code>／<code>hip_joint_practice</code> 系列一致的教訓：
+  純幾何方法在沒有子結構金標準的地方，終究會撞到天花板。</p>
+
+  <footer>
+    <p>資料來源：VerSe'19（Sekuboyina et al.; Löffler et al.; Liebl et al.）。TotalSegmentator
+    （Wasserthal et al. 2023）。完整程式碼、方法細節與誠實記錄見本 repo README／CHANGELOG／
+    <code>paper/paper.md</code>（JOSS 投稿草稿）。</p>
+  </footer>
+
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+(function(){
+  'use strict';
+
+  var tooltip = document.getElementById('tooltip');
+  function showTip(evt, html){
+    tooltip.innerHTML = '';
+    var parts = Array.isArray(html) ? html : [html];
+    parts.forEach(function(p, i){
+      if (i>0) tooltip.appendChild(document.createElement('br'));
+      tooltip.appendChild(document.createTextNode(p));
+    });
+    tooltip.classList.add('show');
+    moveTip(evt);
+  }
+  function moveTip(evt){
+    tooltip.style.left = evt.pageX + 'px';
+    tooltip.style.top = evt.pageY + 'px';
+  }
+  function hideTip(){ tooltip.classList.remove('show'); }
+
+  function svgEl(tag, attrs){
+    var el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (var k in attrs) el.setAttribute(k, attrs[k]);
+    return el;
+  }
+
+  // ---- dual-axis-free: dice bars + direction-error dots-on-line, two separate scales shown as two charts stacked tightly ----
+  function renderSegEvo(svgId, data){
+    // data: [{label, dice, dirErr, note}]
+    var svg = document.getElementById(svgId);
+    var W = 680, H = 300;
+    var margin = {top: 20, right: 46, bottom: 60, left: 44};
+    var plotW = W - margin.left - margin.right;
+    var plotH = 170;
+    var diceMin=0.2, diceMax=0.65;
+    var dirMin=0, dirMax=120;
+
+    function xScale(i){ return margin.left + (i+0.5)/data.length*plotW; }
+    function yDice(v){ return margin.top + plotH - (v-diceMin)/(diceMax-diceMin)*plotH; }
+    function yDir(v){ return margin.top + plotH - (v-dirMin)/(dirMax-dirMin)*plotH; }
+
+    // left axis (dice) grid
+    [0.2,0.3,0.4,0.5,0.6].forEach(function(v){
+      var y = yDice(v);
+      svg.appendChild(svgEl('line', {x1:margin.left, x2:margin.left+plotW, y1:y, y2:y, class:'grid-line'}));
+      var lbl = svgEl('text', {x:margin.left-8, y:y+4, 'text-anchor':'end', 'font-size':11});
+      lbl.textContent = v.toFixed(1);
+      svg.appendChild(lbl);
+    });
+    // right axis (direction error) ticks, text only (no gridlines to avoid dual-grid clutter)
+    [0,40,80,120].forEach(function(v){
+      var y = yDir(v);
+      var lbl = svgEl('text', {x:margin.left+plotW+8, y:y+4, 'text-anchor':'start', 'font-size':11, fill:'var(--series-2)'});
+      lbl.textContent = v+'°';
+      svg.appendChild(lbl);
+    });
+
+    var barW = plotW/data.length*0.42;
+    var points = [];
+    data.forEach(function(d,i){
+      var x = xScale(i);
+      var ybar = yDice(d.dice);
+      var rect = svgEl('rect', {x:x-barW/2, y:ybar, width:barW, height:(margin.top+plotH-ybar), rx:3, fill:'var(--series-1)', class:'bar'});
+      rect.addEventListener('pointerenter', function(e){ showTip(e, [d.label, 'dice <b>'+d.dice.toFixed(3)+'</b>', d.note||'']); rect.classList.add('hovered'); });
+      rect.addEventListener('pointermove', moveTip);
+      rect.addEventListener('pointerleave', function(){ hideTip(); rect.classList.remove('hovered'); });
+      svg.appendChild(rect);
+
+      var yd = yDir(d.dirErr);
+      points.push([x, yd]);
+
+      var xlbl = svgEl('text', {x:x, y:margin.top+plotH+20, 'text-anchor':'middle', 'font-size':11, 'font-weight':600});
+      xlbl.textContent = d.label;
+      svg.appendChild(xlbl);
+      (d.note||'').split('\n').forEach(function(line, li){
+        var xlbl2 = svgEl('text', {x:x, y:margin.top+plotH+36+li*12, 'text-anchor':'middle', 'font-size':9.5, fill:'var(--ink-2)'});
+        xlbl2.textContent = line;
+        svg.appendChild(xlbl2);
+      });
+    });
+
+    var pathD = points.map(function(p,i){ return (i===0?'M':'L')+p[0]+','+p[1]; }).join(' ');
+    svg.appendChild(svgEl('path', {d:pathD, fill:'none', stroke:'var(--series-2)', 'stroke-width':2}));
+    points.forEach(function(p,i){
+      var dot = svgEl('circle', {cx:p[0], cy:p[1], r:6, fill:'var(--series-2)', stroke:'var(--surface)', 'stroke-width':2, class:'bar'});
+      dot.addEventListener('pointerenter', function(e){ showTip(e, [data[i].label, '方向誤差平均 <b>'+data[i].dirErr+'°</b>']); });
+      dot.addEventListener('pointermove', moveTip);
+      dot.addEventListener('pointerleave', hideTip);
+      svg.appendChild(dot);
+    });
+
+    svg.appendChild(svgEl('line', {x1:margin.left, x2:margin.left+plotW, y1:margin.top+plotH, y2:margin.top+plotH, class:'axis-line'}));
+  }
+
+  // ---- grouped bar: PCA vs trajectory ----
+  function renderGroupedBar(svgId, groups, seriesNames, seriesColors, yMax, unit){
+    var svg = document.getElementById(svgId);
+    var W = 680, H = 260;
+    var margin = {top: 14, right: 16, bottom: 36, left: 44};
+    var plotW = W - margin.left - margin.right;
+    var plotH = H - margin.top - margin.bottom;
+
+    function yScale(v){ return margin.top + plotH - (v/yMax)*plotH; }
+    var yStep = yMax/4;
+    for (var i=0;i<=4;i++){
+      var v = yStep*i;
+      var y = yScale(v);
+      svg.appendChild(svgEl('line', {x1:margin.left, x2:margin.left+plotW, y1:y, y2:y, class:'grid-line'}));
+      var lbl = svgEl('text', {x:margin.left-8, y:y+4, 'text-anchor':'end', 'font-size':11});
+      lbl.textContent = Math.round(v)+unit;
+      svg.appendChild(lbl);
+    }
+
+    var groupW = plotW/groups.length;
+    groups.forEach(function(g, gi){
+      var gx = margin.left + gi*groupW;
+      var subW = groupW*0.68/seriesNames.length;
+      seriesNames.forEach(function(sn, si){
+        var val = g.values[si];
+        var x = gx + groupW*0.16 + si*subW;
+        var y = yScale(val);
+        var rect = svgEl('rect', {x:x, y:y, width:subW-4, height:(margin.top+plotH-y), rx:3, fill:seriesColors[si], class:'bar'});
+        rect.addEventListener('pointerenter', function(e){ showTip(e, [g.label+' · '+sn, '<b>'+val.toFixed(1)+unit+'</b>']); });
+        rect.addEventListener('pointermove', moveTip);
+        rect.addEventListener('pointerleave', hideTip);
+        svg.appendChild(rect);
+      });
+      var xlbl = svgEl('text', {x:gx+groupW/2, y:margin.top+plotH+18, 'text-anchor':'middle', 'font-size':12, 'font-weight':600});
+      xlbl.textContent = g.label;
+      svg.appendChild(xlbl);
+    });
+    svg.appendChild(svgEl('line', {x1:margin.left, x2:margin.left+plotW, y1:margin.top+plotH, y2:margin.top+plotH, class:'axis-line'}));
+  }
+
+  // ---- CI dot-whisker (vertical, single series) ----
+  function renderDeltaCI(svgId, data){
+    // data: [{label, mean, lo, hi}]
+    var svg = document.getElementById(svgId);
+    var W = 680, H = 260;
+    var margin = {top: 24, right: 16, bottom: 36, left: 50};
+    var plotW = W - margin.left - margin.right;
+    var plotH = H - margin.top - margin.bottom;
+    var yMin = 0, yMax = 0.4;
+
+    function yScale(v){ return margin.top + plotH - (v-yMin)/(yMax-yMin)*plotH; }
+    [0,0.1,0.2,0.3,0.4].forEach(function(v){
+      var y = yScale(v);
+      svg.appendChild(svgEl('line', {x1:margin.left, x2:margin.left+plotW, y1:y, y2:y, class:'grid-line'}));
+      var lbl = svgEl('text', {x:margin.left-8, y:y+4, 'text-anchor':'end', 'font-size':11});
+      lbl.textContent = '+'+v.toFixed(1);
+      svg.appendChild(lbl);
+    });
+
+    function xScale(i){ return margin.left + (i+0.5)/data.length*plotW; }
+    data.forEach(function(d,i){
+      var x = xScale(i);
+      var yLo = yScale(d.lo), yHi = yScale(d.hi), yMean = yScale(d.mean);
+      svg.appendChild(svgEl('line', {x1:x, x2:x, y1:yHi, y2:yLo, stroke:'var(--ink-2)', 'stroke-width':1.5}));
+      svg.appendChild(svgEl('line', {x1:x-6, x2:x+6, y1:yHi, y2:yHi, stroke:'var(--ink-2)', 'stroke-width':1.5}));
+      svg.appendChild(svgEl('line', {x1:x-6, x2:x+6, y1:yLo, y2:yLo, stroke:'var(--ink-2)', 'stroke-width':1.5}));
+      var dot = svgEl('circle', {cx:x, cy:yMean, r:8, fill:'var(--series-1)', stroke:'var(--surface)', 'stroke-width':2, class:'bar'});
+      dot.addEventListener('pointerenter', function(e){ showTip(e, [d.label, 'Δdice <b>+'+d.mean.toFixed(3)+'</b>', '95% CI [+'+d.lo.toFixed(3)+', +'+d.hi.toFixed(3)+']']); });
+      dot.addEventListener('pointermove', moveTip);
+      dot.addEventListener('pointerleave', hideTip);
+      svg.appendChild(dot);
+      var star = svgEl('text', {x:x, y:yHi-10, 'text-anchor':'middle', 'font-size':15, fill:'var(--critical)', 'font-weight':700});
+      star.textContent = '*';
+      svg.appendChild(star);
+      var xlbl = svgEl('text', {x:x, y:margin.top+plotH+18, 'text-anchor':'middle', 'font-size':12, 'font-weight':600});
+      xlbl.textContent = d.label;
+      svg.appendChild(xlbl);
+    });
+    svg.appendChild(svgEl('line', {x1:margin.left, x2:margin.left+plotW, y1:margin.top+plotH, y2:margin.top+plotH, class:'axis-line'}));
+  }
+
+  // ---- simple bar (percentages) ----
+  function renderSimpleBar(svgId, data, yMax, unit){
+    var svg = document.getElementById(svgId);
+    var W = 680, H = 220;
+    var margin = {top: 14, right: 16, bottom: 36, left: 44};
+    var plotW = W - margin.left - margin.right;
+    var plotH = H - margin.top - margin.bottom;
+
+    function yScale(v){ return margin.top + plotH - (v/yMax)*plotH; }
+    var step = yMax/4;
+    for (var i=0;i<=4;i++){
+      var v = step*i, y = yScale(v);
+      svg.appendChild(svgEl('line', {x1:margin.left, x2:margin.left+plotW, y1:y, y2:y, class:'grid-line'}));
+      var lbl = svgEl('text', {x:margin.left-8, y:y+4, 'text-anchor':'end', 'font-size':11});
+      lbl.textContent = v.toFixed(0)+unit;
+      svg.appendChild(lbl);
+    }
+    var barW = plotW/data.length*0.5;
+    data.forEach(function(d,i){
+      var x = margin.left + (i+0.5)/data.length*plotW;
+      var y = yScale(d.value);
+      var rect = svgEl('rect', {x:x-barW/2, y:y, width:barW, height:(margin.top+plotH-y), rx:3, fill:'var(--critical)', class:'bar'});
+      rect.addEventListener('pointerenter', function(e){ showTip(e, [d.label, '<b>'+d.value.toFixed(1)+unit+'</b>', d.note||'']); });
+      rect.addEventListener('pointermove', moveTip);
+      rect.addEventListener('pointerleave', hideTip);
+      svg.appendChild(rect);
+      var xlbl = svgEl('text', {x:x, y:margin.top+plotH+18, 'text-anchor':'middle', 'font-size':11});
+      xlbl.textContent = d.label;
+      svg.appendChild(xlbl);
+    });
+    svg.appendChild(svgEl('line', {x1:margin.left, x2:margin.left+plotW, y1:margin.top+plotH, y2:margin.top+plotH, class:'axis-line'}));
+  }
+
+  // ---- real reported numbers from README/CHANGELOG ----
+  renderSegEvo('chart-seg-evo', [
+    {label:'v1', dice:0.326, dirErr:97.8, note:'侵蝕連通元件\n成功率僅7%'},
+    {label:'v2', dice:0.509, dirErr:89.1, note:'正球體\n成功率100%'},
+    {label:'v3', dice:0.548, dirErr:107.1, note:'後側拉長橢球\n方向誤差雙峰化'},
+    {label:'v4', dice:0.548, dirErr:19.5, note:'+方向估計修正'}
+  ]);
+
+  renderGroupedBar('chart-pca-vs-traj',
+    [{label:'整體', values:[19.18, 3.23]}, {label:'頸椎', values:[25.75, 10.63]}],
+    ['PCA','脊柱走向'], ['var(--series-2)','var(--series-1)'], 30, '°'
+  );
+
+  renderDeltaCI('chart-dice-delta', [
+    {label:'整體', mean:0.272, lo:0.221, hi:0.309},
+    {label:'頸椎', mean:0.311, lo:0.283, hi:0.335},
+    {label:'胸椎', mean:0.271, lo:0.221, hi:0.300},
+    {label:'腰椎', mean:0.262, lo:0.181, hi:0.325}
+  ]);
+
+  renderSimpleBar('chart-safezone', [
+    {label:'進針點→椎體質心', value:0, note:'0/33 落在範圍內'},
+    {label:'→椎體本體質心', value:2.6, note:'1/39 落在範圍內'},
+    {label:'→距離轉換最小點', value:2.6, note:'1/39 落在範圍內'}
+  ], 10, '%');
+})();
+</script>
