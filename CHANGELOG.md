@@ -23,6 +23,18 @@ replacement for it.
   `src/segment.py`, `tools/compare_methods_stats.py`, plus an end-to-end
   smoke test on synthetic data) and a GitHub Actions CI workflow.
 - Added `LICENSE` (MIT) and `paper/` (JOSS submission draft).
+- Fixed a CI failure: added `pytest.ini` with `pythonpath = .`, since the
+  workflow invoked `pytest` directly (not `python -m pytest`), so
+  `tests/` could not import `src`/`tools` without it.
+- Published a tagged release and enabled Zenodo archival, making the
+  repository public
+  ([10.5281/zenodo.25454239](https://doi.org/10.5281/zenodo.25454239)).
+- Added `reports/results_explainer.html`, an interactive chart article
+  covering this project's own version history (segmentation accuracy
+  evolution, the TotalSegmentator comparison, and the abandoned
+  pedicle-safe-angle check), in the same style later reused for the
+  `disc-herniation-practice` / `hip_joint_practice` / `kvasir-polyp-practice`
+  sister projects' own explainer articles.
 
 ## v8 — TotalSegmentator as the default segmentation backend
 
